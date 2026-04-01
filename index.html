@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>E-Toll Pro Simulator & PPOB</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        @font-face { font-family: 'DotMatrix'; src: url('https://fonts.cdnfonts.com/s/14873/MerchantCopy.woff'); }
+        .font-struk { font-family: 'Courier New', Courier, monospace; font-weight: bold; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <nav class="bg-blue-900 text-white p-4 sticky top-0 z-50 flex justify-between items-center shadow-md">
+        <div>
+            <h1 class="text-sm font-bold">E-TOLL TERMINAL PRO</h1>
+            <p id="nfc-label" class="text-[10px] text-red-300">NFC: DISCONNECTED</p>
+        </div>
+        <div class="text-right">
+            <p class="text-[10px]">Pool Balance</p>
+            <p id="top-pool-bal" class="text-yellow-400 font-bold">Rp 0</p>
+        </div>
+    </nav>
+
+    <div class="flex bg-blue-800 text-white text-[11px] uppercase font-bold sticky top-[52px] z-40 overflow-x-auto">
+        <button onclick="openTab('tab-nfc')" class="px-4 py-3 flex-shrink-0 border-b-2 border-yellow-400">Main</button>
+        <button onclick="openTab('tab-sim')" class="px-4 py-3 flex-shrink-0">Tol Sim</button>
+        <button onclick="openTab('tab-tarik')" class="px-4 py-3 flex-shrink-0">Tarik/Topup</button>
+        <button onclick="openTab('tab-db')" class="px-4 py-3 flex-shrink-0">Database</button>
+        <button onclick="openTab('tab-logs')" class="px-4 py-3 flex-shrink-0">History</button>
+    </div>
+
+    <div class="p-3 pb-24">
+
+        <div id="tab-nfc" class="tab-content active space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-600">
+                <button onclick="initNFC()" class="w-full bg-blue-600 text-white py-4 rounded-lg font-black shadow-lg active:scale-95 transition">
+                    TAP KARTU (NFC)
+                </button>
+                <div class="mt-4 space-y-2">
+                    <input type="number" id="manualCard" placeholder="Input Manual / Daftar Kartu" class="w-full border-2 p-3 rounded-lg text-lg font-bold focus:border-blue-500 outline-none">
+                    <button onclick="registerCard()" class="w-full bg-gray-200 text-gray-700 py-2 rounded font-bold text-xs uppercase">Simpan ke Daftar</button>
+                </div>
+                
+                <div id="cardResult" class="mt-4 p-4 bg-gray-50 rounded-lg border hidden">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p id="resBank" class="font-black text-blue-800 text-xl italic uppercase">MANDIRI E-MONEY</p>
+                            <p id="resNumber" class="text-gray-500 font-mono">6032 **** **** 1234</p>
+                        </div>
+                        <img id="resLogo" src="" class="h-8">
+                    </div>
+                    <hr class="my-2">
+                    <p class="text-xs text-gray-400">Real Saldo Terdeteksi:</p>
+                    <p id="resBalance" class="text-3xl font-black text-green-600 font-mono">Rp 0</p>
+                </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-sm">
+                <h3 class="text-xs font-bold text-gray-400 mb-3 uppercase">Daftar Kartu Tersimpan</h3>
+                <div id="savedCardsList" class="space-y-2"></div>
+            </div>
+        </div>
+
+        <div id="tab-sim" class="tab-content space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm">
+                <h3 class="font-bold border-b pb-2 mb-4">SIMULATOR GERBANG</h3>
+                <div class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[10px] font-bold">Asal Gerbang</label>
+                            <select id="simOrigin" class="w-full border p-2 rounded bg-gray-50"></select>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold">Exit Gerbang</label>
+                            <select id="simExit" class="w-full border p-2 rounded bg-gray-50"></select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold">Golongan</label>
+                        <select id="simGol" class="w-full border p-2 rounded bg-gray-50">
+                            <option value="I">Golongan I (Pribadi/Bus)</option>
+                            <option value="II">Golongan II (Truk 2)</option>
+                            <option value="III">Golongan III (Truk 3)</option>
+                            <option value="IV">Golongan IV (Truk 4)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold">Waktu Transaksi (Editable)</label>
+                        <input type="datetime-local" id="simTime" class="w-full border p-2 rounded bg-gray-50">
+                    </div>
+                    <button onclick="executeTransaction()" class="w-full bg-orange-500 text-white py-4 rounded-xl font-bold shadow-lg">PROSES POTONG SALDO</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-tarik" class="tab-content space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border-t-4 border-green-500">
+                <h3 class="font-bold mb-3">TOP UP ONLINE</h3>
+                <div class="grid grid-cols-3 gap-2 mb-4">
+                    <div class="border p-2 rounded text-center text-[10px] font-bold grayscale hover:grayscale-0 cursor-pointer">DANA</div>
+                    <div class="border p-2 rounded text-center text-[10px] font-bold grayscale hover:grayscale-0 cursor-pointer">M-BCA</div>
+                    <div class="border p-2 rounded text-center text-[10px] font-bold grayscale hover:grayscale-0 cursor-pointer">QRIS</div>
+                </div>
+                <input type="number" id="topupAmount" placeholder="Nominal Top Up" class="w-full border p-2 rounded mb-2">
+                <button onclick="simulateTopUp()" class="w-full bg-green-600 text-white py-2 rounded font-bold uppercase text-xs">Isi Saldo Kartu</button>
+            </div>
+
+            <div class="bg-yellow-100 p-4 rounded-xl border border-yellow-300">
+                <h3 class="font-bold text-yellow-800 mb-1">DANA MENGENDAP (POOL)</h3>
+                <p class="text-xs text-yellow-600 mb-3">Saldo hasil pemotongan tol yang bisa dicairkan.</p>
+                <p id="pool-val" class="text-3xl font-black text-gray-800 mb-4">Rp 0</p>
+                <div class="space-y-2">
+                    <input type="text" placeholder="No Rekening / No DANA" class="w-full p-2 rounded text-sm border-yellow-400 border">
+                    <button onclick="withdrawPool()" class="w-full bg-blue-900 text-white py-3 rounded font-bold uppercase text-xs">Tarik Tunai ke Rekening</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-db" class="tab-content space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold uppercase text-xs">Edit Tarif & Gerbang</h3>
+                    <button onclick="addGateRow()" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-[10px] font-bold">+ TAMBAH DATA</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-[10px] border-collapse" id="dbTable">
+                        <thead>
+                            <tr class="bg-gray-100 uppercase">
+                                <th class="border p-2">Asal</th>
+                                <th class="border p-2">Exit</th>
+                                <th class="border p-2">Gol I</th>
+                                <th class="border p-2">Gol IV</th>
+                                <th class="border p-2">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dbBody"></tbody>
+                    </table>
+                </div>
+                <div class="mt-6 flex gap-2">
+                    <button onclick="backupDB()" class="flex-1 bg-gray-800 text-white py-2 rounded text-[10px] font-bold">BACKUP DATA</button>
+                    <label class="flex-1 bg-gray-200 text-center py-2 rounded text-[10px] font-bold cursor-pointer">
+                        IMPORT DATA
+                        <input type="file" id="importFile" class="hidden" onchange="importDB(event)">
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-logs" class="tab-content space-y-4">
+            <div class="flex gap-2">
+                <button onclick="exportHistoryPDF()" class="flex-1 bg-red-600 text-white py-3 rounded font-bold text-xs uppercase shadow-md">Export ke PDF</button>
+            </div>
+            <div id="logContainer" class="space-y-2"></div>
+        </div>
+
+    </div>
+
+    <div id="modalStruk" class="fixed inset-0 bg-black bg-opacity-80 z-[100] hidden flex items-center justify-center p-6">
+        <div class="bg-white w-full max-w-xs rounded-lg overflow-hidden shadow-2xl">
+            <div id="strukArea" class="p-5 font-struk text-[10px] bg-white text-black leading-tight border-b border-dashed border-gray-300">
+                </div>
+            <div class="p-3 flex gap-2 bg-gray-50">
+                <button onclick="closeStruk()" class="flex-1 bg-red-500 text-white py-2 rounded font-bold text-[10px]">TUTUP</button>
+                <button onclick="printThermal()" class="flex-1 bg-blue-600 text-white py-2 rounded font-bold text-[10px]">PRINT BLUETOOTH</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA DEFAULTS & STATE ---
+        let dbTarif = JSON.parse(localStorage.getItem('dbTarif')) || [
+            { asal: 'Cikampek Utama', exit: 'Kalihurip', gol1: 20000, gol2: 30000, gol3: 45000, gol4: 60000 },
+            { asal: 'Cikampek Utama', exit: 'Palimanan', gol1: 110000, gol2: 160000, gol3: 200000, gol4: 250000 }
+        ];
+
+        let registeredCards = JSON.parse(localStorage.getItem('cards')) || [];
+        let poolBalance = parseInt(localStorage.getItem('poolBal')) || 0;
+        let logs = JSON.parse(localStorage.getItem('logs')) || [];
+
+        // --- CORE FUNCTIONS ---
+        window.onload = () => {
+            renderDB();
+            renderSavedCards();
+            updatePoolDisplay();
+            setNow();
+            renderLogs();
+        };
+
+        function openTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            document.querySelectorAll('nav button, div button').forEach(b => b.classList.remove('border-yellow-400'));
+            event.currentTarget.classList.add('border-yellow-400');
+        }
+
+        function setNow() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('simTime').value = now.toISOString().slice(0, 19);
+        }
+
+        // --- NFC & CARD LOGIC ---
+        async function initNFC() {
+            if ('NDEFReader' in window) {
+                try {
+                    const ndef = new NDEFReader();
+                    await ndef.scan();
+                    document.getElementById('nfc-label').innerText = "NFC: SCANNING...";
+                    document.getElementById('nfc-label').className = "text-[10px] text-green-400 animate-pulse";
+
+                    ndef.onreading = event => {
+                        const serial = event.serialNumber.replace(/:/g, "").toUpperCase();
+                        processCard(serial);
+                    };
+                } catch (e) { alert("NFC Error: " + e); }
+            } else { alert("NFC tidak didukung browser ini. Gunakan Chrome Android."); }
+        }
+
+        function processCard(num) {
+            document.getElementById('manualCard').value = num;
+            let bank = "TIDAK DIKENAL";
+            let color = "gray-600";
+            
+            // Logika Deteksi Berdasarkan Nomor
+            if (num.startsWith('6032') || num.startsWith('6033')) { bank = "MANDIRI E-MONEY"; color = "blue-800"; }
+            else if (num.startsWith('0145') || num.startsWith('6034') || num.startsWith('9')) { bank = "BCA FLAZZ"; color = "blue-600"; }
+            else if (num.startsWith('6014')) { bank = "BRI BRIZZI"; color = "blue-500"; }
+            else if (num.startsWith('6074') || num.startsWith('7546')) { bank = "BNI TAPCASH"; color = "orange-600"; }
+
+            // Cari Saldo dari kartu terdaftar
+            let find = registeredCards.find(c => c.id === num);
+            let bal = find ? find.balance : 0;
+
+            document.getElementById('cardResult').classList.remove('hidden');
+            document.getElementById('resBank').innerText = bank;
+            document.getElementById('resBank').className = `font-black text-${color} text-xl italic uppercase`;
+            document.getElementById('resNumber').innerText = num.match(/.{1,4}/g).join(" ");
+            document.getElementById('resBalance').innerText = "Rp " + bal.toLocaleString();
+        }
+
+        function registerCard() {
+            let num = document.getElementById('manualCard').value;
+            if(!num) return;
+            if(!registeredCards.find(c => c.id === num)) {
+                registeredCards.push({ id: num, balance: 100000, label: 'KARTU BARU' });
+                localStorage.setItem('cards', JSON.stringify(registeredCards));
+                renderSavedCards();
+                alert("Kartu Terdaftar!");
+            }
+        }
+
+        function renderSavedCards() {
+            const list = document.getElementById('savedCardsList');
+            const selectOrigin = document.getElementById('simOrigin');
+            const selectExit = document.getElementById('simExit');
+            
+            list.innerHTML = "";
+            registeredCards.forEach(c => {
+                list.innerHTML += `
+                    <div onclick="processCard('${c.id}')" class="flex justify-between items-center p-3 bg-blue-50 border rounded-lg border-blue-100">
+                        <span class="text-xs font-mono font-bold">${c.id.substring(0,8)}...</span>
+                        <span class="text-xs font-black text-green-700">Rp ${c.balance.toLocaleString()}</span>
+                    </div>
+                `;
+            });
+
+            // Update dropdown simulator
+            let gateOptions = [...new Set(dbTarif.map(d => d.asal))];
+            let exitOptions = [...new Set(dbTarif.map(d => d.exit))];
+            
+            document.getElementById('simOrigin').innerHTML = gateOptions.map(g => `<option>${g}</option>`).join("");
+            document.getElementById('simExit').innerHTML = exitOptions.map(g => `<option>${g}</option>`).join("");
+        }
+
+        // --- SIMULATOR & TRANSACTION ---
+        function executeTransaction() {
+            let cardId = document.getElementById('manualCard').value;
+            if(!cardId) return alert("Pilih/Tap kartu dulu!");
+
+            let card = registeredCards.find(c => c.id === cardId);
+            if(!card) return alert("Kartu belum terdaftar!");
+
+            let asal = document.getElementById('simOrigin').value;
+            let exit = document.getElementById('simExit').value;
+            let gol = document.getElementById('simGol').value;
+            let time = document.getElementById('simTime').value;
+
+            // Cari tarif
+            let data = dbTarif.find(d => d.asal === asal && d.exit === exit);
+            if(!data) return alert("Rute tidak ditemukan di Database!");
+
+            let biaya = data['gol' + (gol === 'I' ? '1' : '4')];
+            
+            if(card.balance < biaya) return alert("Saldo kartu tidak cukup!");
+
+            // Update Balances
+            card.balance -= biaya;
+            poolBalance += biaya;
+            
+            // Save State
+            localStorage.setItem('cards', JSON.stringify(registeredCards));
+            localStorage.setItem('poolBal', poolBalance);
+            updatePoolDisplay();
+            renderSavedCards();
+
+            // Log Transaction
+            let newLog = { 
+                id: Date.now(), 
+                cardId, 
+                asal, 
+                exit, 
+                gol, 
+                biaya, 
+                time, 
+                saldoSisa: card.balance 
+            };
+            logs.unshift(newLog);
+            localStorage.setItem('logs', JSON.stringify(logs));
+            renderLogs();
+
+            showStruk(newLog);
+        }
+
+        function showStruk(data) {
+            const area = document.getElementById('strukArea');
+            area.innerHTML = `
+                <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:5px; margin-bottom:5px;">
+                    <p style="font-size:12px; font-weight:900;">PT JASA MARGA (PERSERO)</p>
+                    <p>CABANG TOL PURBALEUNYI</p>
+                </div>
+                <p>TANGGAL  : ${data.time.replace('T',' ')}</p>
+                <p>GERBANG  : ${data.exit}</p>
+                <p>KARTU    : ${data.cardId}</p>
+                <p>GOLONGAN : ${data.gol}</p>
+                <p>ASAL GT  : ${data.asal}</p>
+                <div style="border-top:1px dashed #000; margin-top:5px; padding-top:5px;">
+                    <p style="display:flex; justify-content:space-between;"><span>TARIF</span> <span>Rp ${data.biaya.toLocaleString()}</span></p>
+                    <p style="display:flex; justify-content:space-between; font-weight:900;"><span>SISA SALDO</span> <span>Rp ${data.saldoSisa.toLocaleString()}</span></p>
+                </div>
+                <div style="text-align:center; margin-top:10px; border-top:1px dashed #000; padding-top:5px;">
+                    <p>TERIMA KASIH</p>
+                    <p>SELAMAT SAMPAI TUJUAN</p>
+                </div>
+            `;
+            document.getElementById('modalStruk').classList.remove('hidden');
+        }
+
+        function closeStruk() { document.getElementById('modalStruk').classList.add('hidden'); }
+
+        function updatePoolDisplay() {
+            document.getElementById('top-pool-bal').innerText = "Rp " + poolBalance.toLocaleString();
+            document.getElementById('pool-val').innerText = "Rp " + poolBalance.toLocaleString();
+        }
+
+        function simulateTopUp() {
+            let num = document.getElementById('manualCard').value;
+            let amt = parseInt(document.getElementById('topupAmount').value);
+            if(!num || !amt) return alert("Input data lengkap!");
+            
+            let card = registeredCards.find(c => c.id === num);
+            if(card) {
+                card.balance += amt;
+                localStorage.setItem('cards', JSON.stringify(registeredCards));
+                renderSavedCards();
+                processCard(num);
+                alert("Top Up Simulator Berhasil!");
+            }
+        }
+
+        function withdrawPool() {
+            if(poolBalance <= 0) return alert("Saldo Pool Kosong!");
+            alert("Penarikan Rp " + poolBalance.toLocaleString() + " ke Rekening Berhasil diproses!");
+            poolBalance = 0;
+            localStorage.setItem('poolBal', 0);
+            updatePoolDisplay();
+        }
+
+        // --- DATABASE & LOGS ---
+        function renderDB() {
+            const body = document.getElementById('dbBody');
+            body.innerHTML = "";
+            dbTarif.forEach((d, i) => {
+                body.innerHTML += `
+                    <tr>
+                        <td class="border p-1"><input onchange="updateDB(${i}, 'asal', this.value)" value="${d.asal}" class="w-full"></td>
+                        <td class="border p-1"><input onchange="updateDB(${i}, 'exit', this.value)" value="${d.exit}" class="w-full"></td>
+                        <td class="border p-1"><input onchange="updateDB(${i}, 'gol1', this.value)" value="${d.gol1}" class="w-full"></td>
+                        <td class="border p-1"><input onchange="updateDB(${i}, 'gol4', this.value)" value="${d.gol4}" class="w-full"></td>
+                        <td class="border p-1 text-center"><button onclick="deleteDB(${i})" class="text-red-500">X</button></td>
+                    </tr>
+                `;
+            });
+        }
+
+        function updateDB(idx, key, val) {
+            dbTarif[idx][key] = isNaN(val) ? val : parseInt(val);
+            localStorage.setItem('dbTarif', JSON.stringify(dbTarif));
+            renderSavedCards();
+        }
+
+        function deleteDB(idx) {
+            dbTarif.splice(idx, 1);
+            localStorage.setItem('dbTarif', JSON.stringify(dbTarif));
+            renderDB();
+        }
+
+        function addGateRow() {
+            dbTarif.push({ asal: 'GERBANG A', exit: 'GERBANG B', gol1: 0, gol2: 0, gol3: 0, gol4: 0 });
+            renderDB();
+        }
+
+        function renderLogs() {
+            const container = document.getElementById('logContainer');
+            container.innerHTML = "";
+            logs.forEach(l => {
+                container.innerHTML += `
+                    <div class="bg-white p-3 rounded border text-[10px] flex justify-between">
+                        <div>
+                            <p class="font-bold">${l.asal} > ${l.exit}</p>
+                            <p class="text-gray-400">${l.time.replace('T',' ')} | Gol ${l.gol}</p>
+                        </div>
+                        <p class="font-black text-red-600">-Rp ${l.biaya.toLocaleString()}</p>
+                    </div>
+                `;
+            });
+        }
+
+        function exportHistoryPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(14);
+            doc.text("HISTORY TRANSAKSI E-TOLL PRO", 10, 10);
+            
+            const tableData = logs.map(l => [l.time, l.cardId, l.asal, l.exit, l.gol, l.biaya]);
+            doc.autoTable({
+                head: [['Waktu', 'No Kartu', 'Asal', 'Exit', 'Gol', 'Biaya']],
+                body: tableData,
+                startY: 20
+            });
+            doc.save('history_etoll.pdf');
+        }
+
+        // --- BACKUP & IMPORT ---
+        function backupDB() {
+            let data = { db: dbTarif, cards: registeredCards, logs: logs };
+            let blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+            let a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = "backup_etoll_pro.json";
+            a.click();
+        }
+
+        function importDB(event) {
+            let reader = new FileReader();
+            reader.onload = (e) => {
+                let data = JSON.parse(e.target.result);
+                if(data.db) {
+                    dbTarif = data.db;
+                    registeredCards = data.cards;
+                    logs = data.logs;
+                    localStorage.setItem('dbTarif', JSON.stringify(dbTarif));
+                    localStorage.setItem('cards', JSON.stringify(registeredCards));
+                    localStorage.setItem('logs', JSON.stringify(logs));
+                    location.reload();
+                }
+            };
+            reader.readAsText(event.target.files[0]);
+        }
+
+        // --- THERMAL PRINTER (MOCK) ---
+        function printThermal() {
+            alert("Menghubungkan ke Printer Bluetooth... \n(Ukuran: 58mm / 80mm disesuaikan otomatis)");
+            window.print(); // Standar print dialog browser
+        }
+    </script>
+</body>
+</html>
